@@ -18,6 +18,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { validate, settingsOf, flushAt, hold, notifications } from './schedule.mjs';
 import { durationEnd, storedEnd } from './duration.mjs';
+import { read as readSettingsFile, update as updateSettings } from '../shared/hub-settings.mjs';
 import { declawdHost } from '../shared/declawd.mjs';
 
 const pushFile = (home, name) => path.join(home, '.claude', 'kickflip', 'push', name);
