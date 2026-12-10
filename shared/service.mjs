@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ghSync } from './gh.mjs';
+import { declawdHost } from './declawd.mjs';
 
 const LOGIN_LABEL = 'local.claude.kickflip-hub';
 const UNIT = 'kickflip-hub.service';
@@ -21,6 +22,7 @@ export function runCommand(command, argv, { env = process.env, timeout = 10000 }
 // exiting instead (docs/adr/2026-11-17-1357-the-hub-restarts-itself-through-close.md).
 // → {manager, item, file, id, restartCommand, definition(), node(), install(), restart(), remove(), status(), notes()}
 export function hubService({ platform = process.platform, home = os.homedir(), uid = process.getuid?.(), env = process.env, run = runCommand } = {}) {
+  if (declawdHost(env)) return declawdService({ home });
   const exec = (command, argv, options = {}) => {
     try { return run(command, argv, { env, ...options }); } catch (e) { return { status: 1, stdout: '', error: e.message }; }
   };
@@ -39,7 +41,19 @@ export function hubService({ platform = process.platform, home = os.homedir(), u
   };
 }
 
-// status()'s answer; stopping (the manager shows the job exiting) is present only when true.
+function declawdService() {
+  const item = 'com.roblox.declawd.kickflip';
+  return {
+    manager: null, item: 'declawd login item', file: null, id: item,
+    restartCommand: 'declawd --kickflip (KeepAlive restarts the hub)', definition: () => null,
+    node: () => null,
+    install: async (_definition, { dryRun = false } = {}) => [dryRun ? 'declawd installs and starts the hub login item' : 'declawd owns the hub login item; skipped service management'],
+    restart: () => 'declawd owns hub restart; ask the running hub to exit on its loopback port', remove: () => {},
+    status: () => ({ installed: true, running: false, detail: `${item} is installed by declawd --kickflip --install (read-only)` }),
+    notes: () => [{ item: 'auth', state: 'ok', detail: 'declawd gateway' }, { item: 'Slack', state: 'note', detail: 'Claude connector is disabled in declawd host mode' }],
+  };
+}
+
 const serviceState = ({ installed, running, stopping }) =>
   ({ installed, running, ...(stopping && { stopping }), detail: running ? 'running' : stopping ? 'stopping' : installed ? 'not running' : 'not installed' });
 

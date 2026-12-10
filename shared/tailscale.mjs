@@ -280,7 +280,7 @@ export async function check({ thorough = false, run = runCommand, env = process.
   // A recorded daemon that's down stays chosen; with another running, doctor --fix picks again (owner, gh481-recorded-down).
   const repick = Boolean(elsewhere || others.length);
   const prereqs = [
-    entry('Tailscale', installed, installed ? `${(version.stdout || 'installed').trim().split('\n')[0]} (${daemonLabel(tailscale)})${machine ? ` on ${machine}` : ''}${running ? `; also running: ${running}` : ''}` : `not on this session’s PATH${platform === 'darwin' ? ' or in Applications' : ''}`, tailscaleInstallHint(platform)),
+    entry('Tailscale', installed, installed ? `${(version.stdout || 'installed').trim().split('\n')[0]} (${daemonLabel(tailscale)})${machine ? ` on ${machine}` : ''}${running ? `; also running: ${running}` : ''}` : env.DECLAWD ? "tailscale CLI can't reach the Tailscale app from the sandbox" : `not on this session’s PATH${platform === 'darwin' ? ' or in Applications' : ''}`, tailscaleInstallHint(platform)),
     entry('Tailscale signed in', signedIn, signedIn ? `signed in${dns ? ' as ' + dns : ''}` : elsewhere ? `the recorded daemon isn’t running; ${elsewhere} answered in its place` : installed ? 'not connected' : 'needs Tailscale',
       repick ? 'kickflip doctor --fix' : 'tailscale up', repick ? 'fixable' : 'yours'),
   ];

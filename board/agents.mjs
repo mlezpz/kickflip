@@ -12,6 +12,7 @@ import { stampEnv } from './actor.mjs';
 import { boardAt } from '../hub/boards.mjs';
 import { readBuildersNormalPriority } from '../shared/hub-settings.mjs';
 import { ADAPTERS } from '../shared/run-log.mjs';
+import { declawdHost } from '../shared/declawd.mjs';
 
 // The repo's shared .git for a worktree (or a repo) at cwd, where its commits land. → an absolute path, or null outside git.
 function gitCommonDir(cwd) {
@@ -31,7 +32,7 @@ const AGENTS = {
     args: ({ prompt, model = 'opus', resume, site, role, run }) => [
       ...(resume ? ['--resume', resume] : []), '-p', prompt,
       ...(role ? [...mcpArgs(boardAt(site)?.route ?? path.basename(site), role, undefined, run)] : []),
-      ...(run ? ['--settings', denialHookSettings(site, run.key, run.agent)] : []),
+      ...(run && !declawdHost() ? ['--settings', denialHookSettings(site, run.key, run.agent)] : []),
       '--permission-mode', 'auto', '--model', model, '--output-format', 'stream-json', '--verbose',
     ],
     session: ADAPTERS.claude.session,

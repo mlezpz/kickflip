@@ -45,7 +45,7 @@ import { mcpArgs, withKickflip } from '../shared/board-cli.mjs';
 import { isClone } from './repos.mjs';
 import { trustFolder } from './trust.mjs';
 import { audit, boardAudit, hubAudit } from '../shared/audit.mjs';
-import { logRestart, restartHeld } from './auto-restarts.mjs';
+import { declawdHost } from '../shared/declawd.mjs';
 
 const SKILL_DIR = storedPath(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 export const COMEBACK_WAIT = 5 * 60_000;
@@ -217,6 +217,11 @@ export function runClaude(argv, { cwd, timeout = 60_000, cutoff, settle = Number
   const bin = claudeBin();
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !inherited(k)));
   env.CLAUDE_BG_ISOLATION = 'none';
+  if (declawdHost()) {
+    const unset = [...new Set(['CLAUDECODE', 'CLAUDE_BG_ISOLATION', ...Object.keys(process.env).filter(inherited)])].flatMap((k) => ['-u', k]);
+    const r = runTmux(['new-session', '-d', '-c', cwd, '/usr/bin/env', ...unset, `PATH=${path.isAbsolute(bin) ? `${path.dirname(bin)}:` : ''}${withKickflip(process.env.PATH)}`, bin, ...argv]);
+    return Promise.resolve({ status: r.status, stdout: r.stdout || '', stderr: r.stderr || '' });
+  }
   env.PATH = withKickflip(env.PATH);
   if (path.isAbsolute(bin)) env.PATH = `${path.dirname(bin)}:${env.PATH}`;
   return new Promise((resolve) => {
@@ -297,7 +302,7 @@ function runForeground(bin, argv) {
 // MCP tools, every one, none allowed by name: BG_SETTINGS allows only Bash(kickflip doctor), and auto mode checks
 // the tools; a course's session, with none, the CLI alone
 // (docs/adr/2026-12-05-1030-agents-call-the-board-through-its-servers-mcp-endpoint.md).
-const common = ({ name, route }) => [...(route ? mcpArgs(route, 'orchestrator') : []), '--name', name, '--permission-mode', 'auto', '--settings', BG_SETTINGS, '--model', readOrchestratorModel()];
+const common = ({ name, route }) => [...(route ? mcpArgs(route, 'orchestrator') : []), '--name', name, '--permission-mode', 'auto', ...(!declawdHost() ? ['--settings', BG_SETTINGS] : []), '--model', readOrchestratorModel()];
 // The session passes the board name to kickflip board through its shell, so the name stays one quoted word.
 const quote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 // The skill's board entry point, which starts and resumes every board's session alike
@@ -316,13 +321,13 @@ const joinedLine = (route) => `The hub joined this board for you, so skip doctor
 // dirs are more folders the session may read (a course's source, new-course.mjs): --add-dir takes values until the next
 // flag, so it goes before common's. joined: the hub joined the board for the session (startOrchestrator), so its one
 // step is its watcher, then the brief; else the session joins itself, skipping doctor.
-export const startArgv = ({ route, name, prompt, first, dirs = [], joined = false }) => ['--bg', ...dirs.flatMap((dir) => ['--add-dir', dir]), ...common({ name, route: first ? null : route }), first || `${boardLine(route, name)}${prompt ? ` ${prompt}` : ''}\n${joined ? joinedLine(route) : STARTED_LINE}`];
+export const startArgv = ({ route, name, prompt, first, dirs = [], joined = false }) => [ ...(declawdHost() ? [] : ['--bg']), ...dirs.flatMap((dir) => ['--add-dir', dir]), ...common({ name, route: first ? null : route }), first || `${boardLine(route, name)}${prompt ? ` ${prompt}` : ''}\n${joined ? joinedLine(route) : STARTED_LINE}`];
 // The hub records the resumed session as the owner (resumeRecordedSession), so it only relaunches its watcher.
 export const resumePrompt = (route, title) => `${boardLine(route, title)}\nThe hub resumed this session because /${route} had nobody listening, and joined the board for you: relaunch its watcher ${watcherStep(route)}, then go on with what its events ask.`;
 // A background session resumed with any flag starts as a copy under a new id, so one goes without them and keeps the
 // options it started with; a session that never ran in the background gets them (Claude Code's `note:` line says which).
 // prompt, when given, is the whole resume prompt in place of the board's (a course's next lesson, new-course.mjs).
-export const resumeArgv = ({ id, route, name, background, prompt }) => ['--resume', id, '--bg', ...(background ? [] : common({ name, route: prompt ? null : route })), prompt || resumePrompt(route, name)];
+export const resumeArgv = ({ id, route, name, background, prompt }) => ['--resume', id, ...(declawdHost() ? [] : ['--bg']), ...(background ? [] : common({ name, route: prompt ? null : route })), prompt || resumePrompt(route, name)];
 
 const HUB_PROMPT = `You are the hub session: read \`${path.join(SKILL_DIR, 'docs', 'hub-session.md')}\`.`;
 // The hub board's session in the foreground: the recorded one resumed; with fresh, a new one under id, which the

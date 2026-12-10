@@ -1,0 +1,3 @@
+# Declawd host mode
+
+Declawd host mode is enabled when `DECLAWD` and `DECLAWD_KICKFLIP=1` are set. Declawd owns the sandbox, Claude gateway, and `com.roblox.declawd.kickflip` login item, so kickflip does not write a service definition or invoke a service manager. Claude sessions are started without nested `--bg` or `--settings` flags; the surrounding declawd configuration supplies authentication and policy. Keep-awake, Codex sharing, Slack connector use, and npm registry checks are unavailable in this mode. Tailscale and web push remain enabled; doctor lists push-service hosts that Silencer must allow, and failed pushes log their endpoint host. GitHub CLI calls may select an Enterprise host with `--hostname` (or `GH_HOST`).

@@ -18,7 +18,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { validate, settingsOf, flushAt, hold, notifications } from './schedule.mjs';
 import { durationEnd, storedEnd } from './duration.mjs';
-import { read as readSettingsFile, update as updateSettings } from '../shared/hub-settings.mjs';
+import { declawdHost } from '../shared/declawd.mjs';
 
 const pushFile = (home, name) => path.join(home, '.claude', 'kickflip', 'push', name);
 const vapidFile = (home) => pushFile(home, 'vapid.json');
@@ -173,7 +173,7 @@ async function sendTo(allSubs, message, needs, { home, fetch }) {
         signal: AbortSignal.timeout(15000),
       });
       return { sub, status: r.status, error: r.ok ? undefined : (await r.text()).slice(0, 300) };
-    } catch (e) { return { sub, status: 0, error: String(e.message || e) }; }
+    } catch (e) { const error = String(e.message || e); if (declawdHost()) console.error(`declawd push failed for ${new URL(sub.endpoint).host}: ${error}`); return { sub, status: 0, error }; }
   }));
   const gone = new Set(results.filter((r) => r.status === 404 || r.status === 410).map((r) => r.sub.endpoint));
   if (gone.size) writePrivate(subsFile(home), readSubs(home).filter((s) => !gone.has(s.endpoint)));

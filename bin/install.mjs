@@ -6,6 +6,7 @@ import { cloneRoot as runningClone } from '../shared/repos.mjs';
 import { registerMergeDrivers } from '../shared/merge-drivers.mjs';
 import { hubService, runCommand } from '../shared/service.mjs';
 import { tailnetOn, localUrl, adapter } from '../shared/tailnet.mjs';
+import { declawdHost } from '../shared/declawd.mjs';
 
 // Homebrew's node link survives `brew upgrade`, which removes the versioned Cellar folder process.execPath names.
 // Another install (nvm, a system node) keeps its own execPath.
@@ -129,6 +130,7 @@ export async function hubStatus({ port = Number(process.env.KICKFLIP_HUB_PORT ||
 // (docs/adr/2026-12-06-0030-cli-sleeps-take-their-delay-from-the-environment.md).
 export async function runInstall({ home = os.homedir(), cloneRoot = runningClone(), port = Number(process.env.KICKFLIP_HUB_PORT || 4500), uid = process.getuid(), env = process.env, run = runCommand, platform = process.platform, wait = (ms) => new Promise((resolve) => setTimeout(resolve, Number(env.KICKFLIP_INSTALL_POLL_MS ?? ms))), fetch = globalThis.fetch, dryRun = false, log = console.log, tailnet = tailnetOn(home), ...tailnetOptions } = {}) {
   const state = path.join(home, '.claude', 'kickflip');
+  const host = declawdHost(env);
   const service = hubService({ platform, home, uid, env, run });
   if (dryRun) {
     try {
@@ -137,7 +139,8 @@ export async function runInstall({ home = os.homedir(), cloneRoot = runningClone
     log(`would merge statusLine and the watcher Stop hook, turn on autoCompactEnabled and remove stale hooks in ${path.join(home, '.claude', 'settings.json')}`);
     const missing = missingSkills(home);
     if (missing.length) log(`would add ${missing.join(', ')} from ${SKILLS_SOURCE} with ${addCommand(missing)}`);
-    for (const note of await service.install(null, { wait, dryRun })) log(note);
+    if (!host) for (const note of await service.install(null, { wait, dryRun })) log(note);
+    else log('declawd owns the hub login item; skipped service management');
     log(tailnet ? `would serve ${adapter.name} / to the hub on ${port} and remove old site mounts` : 'would leave the tailnet alone: it is off');
     return;
   }
@@ -155,13 +158,15 @@ export async function runInstall({ home = os.homedir(), cloneRoot = runningClone
   fs.mkdirSync(state, { recursive: true });
   const hubLog = path.join(state, 'hub.log');
   const definition = service.definition({ node, entry, state, port, log: hubLog });
-  for (const note of await service.install(definition, { wait })) log(note);
+  if (!host) for (const note of await service.install(definition, { wait })) log(note);
+  else log('declawd owns the hub login item; skipped service management');
   let up = false;
   for (let i = 0; i < 30 && !up; i++) {
     await wait(300);
     up = Boolean(await hubStatus({ port, fetch }));
   }
   if (!up) throw new Error('hub did not start; see ' + hubLog);
+  if (host) return log(`declawd host: the hub serves this host at ${localUrl(undefined, port)}`);
   if (!tailnet) return log(`the tailnet is off: the hub serves this host at ${localUrl(undefined, port)}; kickflip tailnet on adds it to your tailnet`);
   // With no tailnet the hub still serves this host, so a board starts and lands; doctor and the hub's Tailnet row say what's missing.
   try { await adapter.serveHub({ ...tailnetOptions, port, home, run, env, platform, pick: true }); }

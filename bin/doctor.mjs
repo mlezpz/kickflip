@@ -8,9 +8,10 @@ import { cloneRoot as runningClone, reposDir } from '../shared/repos.mjs';
 import { codexStatus } from '../shared/codex.mjs';
 import { REVIEW_SKILLS, SKILLS_SOURCE, addCommand, skillsState, updateCommand } from '../shared/skills.mjs';
 import { readInstall } from '../shared/hub-settings.mjs';
+import { declawdHost } from '../shared/declawd.mjs';
 import { hubService, runCommand } from '../shared/service.mjs';
 import { tailnetOn, localUrl, adapter } from '../shared/tailnet.mjs';
-import { inspectLinks, installPrefix, ownsStatusLine, hasWatcherStop, hubStatus, runInstall } from './install.mjs';
+import { subscriptions } from '../hub/push.mjs';
 
 const FIX = 'kickflip doctor --fix';
 const MARKS = { ok: 'ok', fixable: 'fixable', yours: 'yours', optional: 'optional', note: 'note' };
@@ -94,8 +95,8 @@ export async function doctorReport({ home = os.homedir(), cloneRoot = runningClo
       ghAuth ? 'gh auth refresh -h github.com, then kickflip doctor' : 'check this machine reaches https://github.com, then kickflip doctor');
   } else add('GitHub clone', 'yours', 'needs git', hints.git);
   const claude = installed('Claude Code', 'claude', ['--version'], 'npm i -g @anthropic-ai/claude-code');
-  const claudeAuth = claude && execute('claude', ['auth', 'status']).status === 0;
-  add('Claude Code signed in', claudeAuth ? 'ok' : 'yours', claudeAuth ? 'signed in' : claude ? 'not signed in' : 'needs Claude Code', 'claude auth login');
+  const claudeAuth = declawdHost(env) ? true : claude && execute('claude', ['auth', 'status']).status === 0;
+  add('Claude Code signed in', claudeAuth ? 'ok' : 'yours', declawdHost(env) ? 'declawd gateway' : claudeAuth ? 'signed in' : claude ? 'not signed in' : 'needs Claude Code', 'claude auth login');
   const unset = git ? ['user.name', 'user.email'].filter((key) => !execute('git', ['config', key]).stdout?.trim()) : [];
   add('git identity', git && !unset.length ? 'ok' : 'yours', !git ? 'needs git' : unset.length ? `git ${unset.join(' and ')} not set; builders’ commits need ${unset.length === 1 ? 'it' : 'them'}` : 'user.name and user.email set',
     unset.length ? unset.map((key) => `git config --global ${key} "<${key === 'user.name' ? 'your name' : 'your email'}>"`).join(' && ') : hints.git);
@@ -141,7 +142,7 @@ export async function doctorReport({ home = os.homedir(), cloneRoot = runningClo
   if (settingsError) add(autoCompact, 'yours', `unreadable: ${settingsError}`, `repair the JSON in ${quote(settingsFile)}, then ${FIX}`);
   else if (settings.autoCompactEnabled === true) add(autoCompact, 'ok', 'on');
   else add(autoCompact, 'fixable', `${Object.hasOwn(settings, 'autoCompactEnabled') ? 'off' : 'not set'}; a board session that fills its context stops answering`, FIX);
-  const service = hubService({ platform, home, uid, env, run });
+  if (declawdHost(env)) add('Push network', 'note', `Silencer must allow: ${[...new Set(subscriptions(home).map((s) => s.host))].join(', ') || 'no subscription endpoints recorded'}`);
   const login = service.status();
   add(service.item, login.running ? 'ok' : login.stopping ? 'note' : service.manager ? 'fixable' : 'yours', login.detail, service.manager ? FIX : `run ${service.restartCommand} under a service manager of your own`);
   const serviceNode = login.installed ? service.node() : null;

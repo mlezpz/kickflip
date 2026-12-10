@@ -76,12 +76,13 @@ const gated = (result, args, account, file) => {
 };
 
 // A gh call's options: env, account, the gate file, and the child process's timeout, maxBuffer and cwd.
-/** @typedef {{ env?: NodeJS.ProcessEnv, account?: string, file?: string, timeout?: number, maxBuffer?: number, cwd?: string }} GhOptions */
+/** @typedef {{ env?: NodeJS.ProcessEnv, account?: string, file?: string, timeout?: number, maxBuffer?: number, cwd?: string, hostname?: string }} GhOptions */
 
 // One gh call through the gate, run with execFile.
 // → {status, stdout, stderr, limited?: the reset time when the limit refused or stopped it}; never rejects.
 /** @param {string[]} args @param {GhOptions} [options] */
-export async function gh(args, { env = process.env, account = PRIMARY, file = gateFile(), ...options } = {}) {
+export async function gh(args, { env = process.env, account = PRIMARY, file = gateFile(), hostname, ...options } = {}) {
+  args = hostname && !args.includes('--hostname') ? ['--hostname', hostname, ...args] : args;
   const refused = refusal(args, account, file);
   if (refused) return refused;
   const run = (argv) => new Promise((resolve) => execFile('gh', argv, { ...options, env }, (err, stdout, stderr) => resolve({
@@ -94,7 +95,8 @@ export async function gh(args, { env = process.env, account = PRIMARY, file = ga
 
 // gh's synchronous form, for a caller that runs gh with spawnSync. → as gh
 /** @param {string[]} args @param {GhOptions} [options] */
-export function ghSync(args, { env = process.env, account = PRIMARY, file = gateFile(), ...options } = {}) {
+export function ghSync(args, { env = process.env, account = PRIMARY, file = gateFile(), hostname, ...options } = {}) {
+  args = hostname && !args.includes('--hostname') ? ['--hostname', hostname, ...args] : args;
   const refused = refusal(args, account, file);
   if (refused) return refused;
   const run = (argv) => {
